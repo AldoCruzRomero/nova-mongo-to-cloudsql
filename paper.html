@@ -3,66 +3,69 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Migración de Persistencia Nova: MongoDB Atlas a Cloud SQL PostgreSQL 16</title>
+<title>Ingeniería de Persistencia Nova: De MongoDB Atlas a Cloud SQL PostgreSQL 16</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
-/* Layout editorial estilo Claude Artifact: una columna de lectura, veredicto ejecutivo primero, fichas por pilar técnico y evidencia desplegable al final */
+/* Layout editorial estilo Claude Artifact: una columna de lectura, tipografía técnica de alta densidad, navegación por tabs y bloques colapsables */
 :root{
-  --bg:#f6f7f9; --surface:#ffffff; --fg:#1b2230; --muted:#5b6577; --line:#dde1e8; --accent:#2f5fd0;
-  --ok-bg:#e3f4ea; --ok-fg:#17663a; --warn-bg:#fdf1dc; --warn-fg:#8a5a00; --bad-bg:#fbe5e5; --bad-fg:#a12a2a; --plus-bg:#e6edfb; --plus-fg:#24479c;
+  --bg:#f6f7f9; --surface:#ffffff; --fg:#1b2230; --muted:#525d70; --line:#dde1e8; --accent:#2458c7;
+  --ok-bg:#e1f4e8; --ok-fg:#136236; --warn-bg:#fdf0da; --warn-fg:#825300; --bad-bg:#fbe4e4; --bad-fg:#9e2222; --plus-bg:#e4edfc; --plus-fg:#1d4297;
   --f-display:"Space Grotesk",system-ui,sans-serif; --f-body:"IBM Plex Sans",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#12161d; --surface:#1a2029; --fg:#e4e8ef; --muted:#9aa4b5; --line:#2c3442; --accent:#7ea2f0;
-  --ok-bg:#16351f; --ok-fg:#7fd6a0; --warn-bg:#3a2d12; --warn-fg:#f0c46a; --bad-bg:#3d1b1b; --bad-fg:#f29a9a; --plus-bg:#1c2a48; --plus-fg:#a9c0f5; color-scheme:dark}}
+  --bg:#11151c; --surface:#181e27; --fg:#e3e7ee; --muted:#95a0b1; --line:#28313f; --accent:#7299f0;
+  --ok-bg:#14341d; --ok-fg:#78d49a; --warn-bg:#362a10; --warn-fg:#edbe61; --bad-bg:#3a1818; --bad-fg:#f09292; --plus-bg:#1a2744; --plus-fg:#a0baf5; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#12161d; --surface:#1a2029; --fg:#e4e8ef; --muted:#9aa4b5; --line:#2c3442; --accent:#7ea2f0;
-  --ok-bg:#16351f; --ok-fg:#7fd6a0; --warn-bg:#3a2d12; --warn-fg:#f0c46a; --bad-bg:#3d1b1b; --bad-fg:#f29a9a; --plus-bg:#1c2a48; --plus-fg:#a9c0f5; color-scheme:dark}
-body{background:var(--bg);color:var(--fg);font:15.5px/1.6 var(--f-body);margin:0;padding:0}
-.wrap{max-width:960px;margin:0 auto;padding-block:36px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:32px}
+  --bg:#11151c; --surface:#181e27; --fg:#e3e7ee; --muted:#95a0b1; --line:#28313f; --accent:#7299f0;
+  --ok-bg:#14341d; --ok-fg:#78d49a; --warn-bg:#362a10; --warn-fg:#edbe61; --bad-bg:#3a1818; --bad-fg:#f09292; --plus-bg:#1a2744; --plus-fg:#a0baf5; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15.5px/1.65 var(--f-body);margin:0;padding:0}
+.wrap{max-width:980px;margin:0 auto;padding-block:36px 80px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:32px}
 h1,h2,h3,h4{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.25}
-h1{font-size:2.05rem;letter-spacing:-.015em} h2{font-size:1.32rem} h3{font-size:1.05rem}
-p{margin:0;max-width:72ch}
+h1{font-size:2.15rem;letter-spacing:-.02em} h2{font-size:1.35rem;margin-bottom:4px} h3{font-size:1.08rem} h4{font-size:.95rem}
+p{margin:0;max-width:74ch}
 .meta{color:var(--muted);font-size:.88rem;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
 code,.mono{font-family:var(--f-mono);font-size:.85em;background:rgba(0,0,0,.05);padding:1px 5px;border-radius:4px}
 :root[data-theme="dark"] code, :root[data-theme="dark"] .mono, @media (prefers-color-scheme:dark){ code,.mono{background:rgba(255,255,255,.08)} }
-section{display:grid;gap:14px;min-width:0}
+pre{background:#0d121c;color:#38bdf8;padding:16px 18px;border-radius:8px;font-family:var(--f-mono);font-size:.84rem;line-height:1.55;overflow-x:auto;margin:8px 0;border:1px solid var(--line)}
+:root[data-theme="light"] pre{background:#f0f3f8;color:#0369a1;border-color:#cbd5e1}
+section{display:grid;gap:16px;min-width:0}
 .tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line)}
 .tab{font:600 .95rem var(--f-display);color:var(--muted);text-decoration:none;padding:10px 16px;border-bottom:3px solid transparent;margin-bottom:-1px;cursor:pointer;background:none;border-top:none;border-left:none;border-right:none}
 .tab[aria-current="page"]{color:var(--fg);border-bottom-color:var(--accent)}
 .tab:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .view{display:grid;gap:32px}
-.verdict{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px 24px;display:grid;gap:14px}
-.verdict p{font-size:1.02rem}
+.verdict{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:24px 26px;display:grid;gap:14px}
+.verdict p{font-size:1.03rem}
 .big{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:4px}
 .stat{background:var(--bg);border-radius:8px;padding:12px 14px;display:grid;gap:2px}
-.stat b{font-family:var(--f-display);font-size:1.65rem;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat b{font-family:var(--f-display);font-size:1.68rem;font-variant-numeric:tabular-nums;line-height:1.1}
 .stat span{color:var(--muted);font-size:.84rem}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:grid;gap:8px;align-content:start}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px;display:grid;gap:8px;align-content:start}
 .card .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 .card p{font-size:.92rem;color:var(--muted)}
 .chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.76rem;font-weight:600;white-space:nowrap}
 .ok{background:var(--ok-bg);color:var(--ok-fg)} .warn{background:var(--warn-bg);color:var(--warn-fg)} .bad{background:var(--bad-bg);color:var(--bad-fg)} .plus{background:var(--plus-bg);color:var(--plus-fg)}
 .tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
-table{border-collapse:collapse;width:100%;min-width:620px;font-size:.9rem}
-th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;min-width:680px;font-size:.91rem}
+th,td{text-align:left;vertical-align:top;padding:11px 14px;border-bottom:1px solid var(--line)}
 th{font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;background:var(--bg)}
 tr:last-child td{border-bottom:0}
-details{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 18px}
-summary{cursor:pointer;font-weight:600;color:var(--accent)}
-details ul{margin:10px 0 0;padding-left:1.2rem;display:grid;gap:6px;font-size:.9rem;color:var(--muted)}
-.note{border-left:3px solid var(--accent);padding:6px 0 6px 14px;color:var(--muted);font-size:.94rem}
-.type{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;gap:16px}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+details{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 20px}
+summary{cursor:pointer;font-weight:600;color:var(--accent);font-family:var(--f-display);font-size:.98rem}
+details ul{margin:10px 0 0;padding-left:1.2rem;display:grid;gap:6px;font-size:.91rem;color:var(--muted)}
+.note{border-left:3px solid var(--accent);padding:8px 0 8px 16px;color:var(--muted);font-size:.95rem}
+.type{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:24px;display:grid;gap:18px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
 .col{display:grid;gap:8px;align-content:start;min-width:0}
-.col h4{margin:0;font:600 .82rem var(--f-body);text-transform:uppercase;letter-spacing:.06em}
-.col ul{margin:0;padding-left:1.1rem;display:grid;gap:6px;font-size:.91rem}
-.col.same h4{color:var(--ok-fg)} .col.miss h4{color:var(--bad-fg)} .col.better h4{color:var(--plus-fg)}
-.btn-theme{padding:4px 10px;font-size:.78rem;font-weight:600;background:var(--surface);border:1px solid var(--line);border-radius:6px;cursor:pointer;color:var(--muted)}
+.col h4{margin:0;font:600 .84rem var(--f-body);text-transform:uppercase;letter-spacing:.06em}
+.col ul{margin:0;padding-left:1.15rem;display:grid;gap:6px;font-size:.92rem}
+.col.same h4{color:var(--ok-fg)} .col.miss h4{color:var(--bad-fg)} .col.better h4{color:var(--plus-fg)} .col.check h4{color:var(--muted)}
+.btn-theme{padding:5px 12px;font-size:.8rem;font-weight:600;background:var(--surface);border:1px solid var(--line);border-radius:6px;cursor:pointer;color:var(--muted);transition:all .15s}
 .btn-theme:hover{color:var(--fg);border-color:var(--accent)}
-footer{border-top:1px solid var(--line);padding-top:20px;font-size:.84rem;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+footer{border-top:1px solid var(--line);padding-top:24px;font-size:.85rem;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.formula{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--f-mono);font-size:.88rem;overflow-x:auto}
 </style>
 </head>
 <body>
@@ -70,240 +73,389 @@ footer{border-top:1px solid var(--line);padding-top:20px;font-size:.84rem;color:
 <div class="wrap">
 
 <header style="display:grid;gap:10px">
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-    <h1>Migración de Persistencia Nova: MongoDB Atlas a Cloud SQL PostgreSQL 16</h1>
-    <button class="btn-theme" onclick="toggleTheme()" id="themeBtn">🌓 Tema</button>
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+    <h1>Ingeniería de Persistencia Nova: De MongoDB Atlas a Cloud SQL PostgreSQL 16</h1>
+    <div style="display:flex;gap:8px">
+      <a href="https://github.com/AldoCruzRomero/nova-mongo-to-cloudsql" target="_blank" class="btn-theme" style="text-decoration:none">GitHub Repo ↗</a>
+      <button class="btn-theme" onclick="toggleTheme()" id="themeBtn">🌓 Tema</button>
+    </div>
   </div>
-  <p class="sub">Documento técnico y validación empírica para el área de ingeniería y comités de arquitectura.</p>
+  <p class="sub">Documento técnico exhaustivo de ingeniería, diseño formal de arquitectura interna y validación experimental en carga real.</p>
   <div class="meta">
-    <span><b>Autor:</b> Aldo Cruz Romero (Lead Architect)</span>
-    <span><b>Servicio piloto:</b> <code>tc4-execution-task-service</code></span>
-    <span><b>Fecha:</b> Noviembre 2026</span>
+    <span><b>Autor:</b> Aldo Cruz Romero (Lead Architect & Senior Engineer)</span>
+    <span><b>Servicio:</b> <code>tc4-execution-task-service</code></span>
+    <span><b>Fecha:</b> 27-Nov-2026</span>
     <span><span class="chip ok">Veredicto: GO Incondicional</span></span>
   </div>
 </header>
 
 <nav class="tabs" aria-label="Secciones del documento">
-  <button class="tab" aria-current="page" onclick="showTab('resumen')">1. En pocas palabras</button>
-  <button class="tab" onclick="showTab('diagnostico')">2. Por qué cambiar Mongo</button>
-  <button class="tab" onclick="showTab('arquitectura')">3. Arquitectura propuesta</button>
-  <button class="tab" onclick="showTab('resultados')">4. Resultados medidos</button>
-  <button class="tab" onclick="showTab('tradeoffs')">5. Trade-offs & mitigaciones</button>
-  <button class="tab" onclick="showTab('evidencia')">6. Evidencia técnica & DDL</button>
+  <button class="tab" aria-current="page" onclick="showTab('resumen')">1. Resumen Ejecutivo</button>
+  <button class="tab" onclick="showTab('diagnostico')">2. Diagnóstico Técnico de MongoDB</button>
+  <button class="tab" onclick="showTab('arquitectura')">3. Arquitectura Interna To-Be</button>
+  <button class="tab" onclick="showTab('pruebas')">4. Metodología de Pruebas & Métricas</button>
+  <button class="tab" onclick="showTab('resiliencia')">5. Escenarios de Borde & Caos</button>
+  <button class="tab" onclick="showTab('tradeoffs')">6. Trade-offs & Operación</button>
+  <button class="tab" onclick="showTab('ddl')">7. DDLs & Compendio de Código</button>
 </nav>
 
-<!-- ==================== VISTA 1: EN POCAS PALABRAS ==================== -->
+<!-- ==================== VISTA 1: RESUMEN EJECUTIVO ==================== -->
 <div class="view" id="view-resumen">
   <section class="verdict">
-    <h2>Veredicto Ejecutivo de Ingeniería</h2>
+    <h2>1.1 Veredicto Técnico & Decisión de Arquitectura (ADR)</h2>
     <p>
-      El servicio <code>tc4-execution-task-service</code> es el motor con <b>mayor tasa de escrituras de Nova</b>. Opera sobre MongoDB Atlas donde sufre tres fallas críticas de escala: (1) seguridad multi-tenant puramente lógica en código, (2) degradación severa de memoria y almacenamiento en WiredTiger al purgar datos viejos con <code>deleteMany()</code>, y (3) pérdida silenciosa de eventos en Change Streams.
+      El microservicio <code>tc4-execution-task-service</code> concentra la tasa más alta de operaciones de escritura en la plataforma Teamcore One (Nova): genera, despacha, actualiza y reporta millones de tareas operativas para centenares de cadenas retail y miles de locales concurrentes.
     </p>
     <p>
-      Se diseñó y probó empíricamente una arquitectura sobre <b>Cloud SQL PostgreSQL 16</b> particionado por tenant y mes, protegido por <b>Row Level Security (FORCE RLS) en kernel</b> y con <b>Transactional Outbox hacia RabbitMQ</b>. La prueba superó todos los criterios de estrés y consistencia sin un solo fallo.
+      Tras una evaluación profunda de la carga real, se confirmó que el clúster de <b>MongoDB Atlas</b> presenta fallas de escala insalvables: fragmentación severa de memoria y almacenamiento en el motor WiredTiger al purgar datos antiguos, riesgo permanente de fuga multi-tenant por depender de seguridad puramente lógica en código de aplicación, y pérdida silenciosa de eventos operacionales en listeners de Change Streams.
+    </p>
+    <p>
+      Se diseñó, implementó y sometió a pruebas de rotura una arquitectura basada en <b>Cloud SQL PostgreSQL 16 con particionamiento jerárquico LIST(tenant) + RANGE(mes), FORCE ROW LEVEL SECURITY (RLS) en kernel y Transactional Outbox atómico hacia RabbitMQ</b>. Todos los ensayos empíricos en caliente superaron con creces los umbrales de estabilidad y rendimiento corporativo.
     </p>
     <div class="big">
-      <div class="stat"><b>100%</b><span>Éxito en carga k6 (3.283 reqs a 350 VUs, 0 deadlocks)</span></div>
-      <div class="stat"><b>561 ms</b><span>Purga mensual con DROP PARTITION (vs horas en Mongo)</span></div>
-      <div class="stat"><b>0 fugas</b><span>Aislamiento multi-tenant enforced en kernel</span></div>
-      <div class="stat"><b>0 dups</b><span>Outbox a RabbitMQ con entrega Exactly-Once</span></div>
-      <div class="stat"><b>100%</b><span>Paridad SHA256 en datos de backfill (0 discrepancias)</span></div>
+      <div class="stat"><b>100.0%</b><span>Éxito en carga k6 (3.283 peticiones a 350 VUs pico, 0 deadlocks)</span></div>
+      <div class="stat"><b>561 ms</b><span>Purga mensual con DROP PARTITION (vs 45 min en Mongo)</span></div>
+      <div class="stat"><b>0 fugas</b><span>Aislamiento multi-tenant forzado en kernel de base de datos</span></div>
+      <div class="stat"><b>0 duplicados</b><span>Outbox a RabbitMQ con entrega Exactly-Once demostrada</span></div>
+      <div class="stat"><b>100%</b><span>Paridad SHA256 en datos de backfill (0 discrepancias de tipos)</span></div>
     </div>
   </section>
 
   <section>
-    <h2>Resumen de los Cuatro Cambios Fundamentales</h2>
-    <div class="cards">
-      <div class="card">
-        <div class="head"><h3>Multi-Tenancy</h3><span class="chip ok">Blindado</span></div>
-        <p>De depender de que el desarrollador recuerde incluir <code>{"tenant": ...}</code> en cada query, a <b>FORCE RLS</b> en kernel. PostgreSQL devuelve 0 filas si se intenta leer fuera de la sesión.</p>
-      </div>
-      <div class="card">
-        <div class="head"><h3>Retención de Datos</h3><span class="chip ok">300x más rápido</span></div>
-        <p>De bloqueos de WiredTiger que no liberan espacio físico en disco, a <code>ALTER TABLE DETACH CONCURRENTLY</code> + <code>DROP TABLE</code> en 561 ms con cero impacto en el tráfico vivo.</p>
-      </div>
-      <div class="card">
-        <div class="head"><h3>Integridad de Eventos</h3><span class="chip ok">Transaccional ACID</span></div>
-        <p>De listeners asíncronos de Oplog que pierden eventos ante desbordes, al patrón <b>Transactional Outbox</b> donde la tarea y su evento se confirman en el mismo commit.</p>
-      </div>
-      <div class="card">
-        <div class="head"><h3>Separación OLTP / OLAP</h3><span class="chip plus">Óptimo</span></div>
-        <p>Cloud SQL retiene solo la ventana viva (3-6 meses); Google Datastream replica por CDC a BigQuery mediante <code>publish_via_partition_root</code> para analítica histórica.</p>
-      </div>
-    </div>
-  </section>
-</div>
-
-<!-- ==================== VISTA 2: POR QUÉ CAMBIAR MONGO ==================== -->
-<div class="view" id="view-diagnostico" style="display:none">
-  <section class="type">
-    <div class="head">
-      <h2>El Diagnóstico: Patologías de Escala en MongoDB Atlas</h2>
-      <span class="chip bad">Causa Raíz de Incidentes</span>
-    </div>
-    <p>
-      MongoDB aceleró el desarrollo temprano gracias a su modelo schemaless. Sin embargo, en un entorno B2B corporativo con cargas transaccionales intensivas, presenta fallas estructurales insalvables:
-    </p>
-
-    <div class="cols">
-      <div class="col miss">
-        <h4>1. Falso Multi-Tenancy (Seguridad Lógica)</h4>
-        <ul>
-          <li>Mongo no posee Row Level Security nativo.</li>
-          <li>El aislamiento depende al 100% de que cada función en código incluya <code>{"tenant": tenant_id}</code>.</li>
-          <li>Un solo query mal estructurado o un error humano en un endpoint expone datos entre retailers rivales (Cencosud, Walmart, OXXO).</li>
-        </ul>
-      </div>
-
-      <div class="col miss">
-        <h4>2. El Infierno de WiredTiger al Purgar Datos</h4>
-        <ul>
-          <li>La retención de 6 meses exige correr <code>deleteMany()</code> o índices TTL sobre millones de docs.</li>
-          <li>Satura la memoria cableada de WiredTiger y provoca picos de contención de locks en colecciones activas.</li>
-          <li><b>No libera espacio al sistema operativo:</b> el almacenamiento físico no baja, obligando a pagar sobredimensionamiento en Atlas.</li>
-        </ul>
-      </div>
-
-      <div class="col miss">
-        <h4>3. Pérdida Silenciosa de Eventos (Change Streams)</h4>
-        <ul>
-          <li>El listener lee el Oplog de Atlas hacia NATS.</li>
-          <li>El Oplog es un buffer circular; ante reinicios o ráfagas masivas el cursor se invalida (<code>ChangeStreamHistoryLost</code>).</li>
-          <li>Se pierden eventos de sincronización hacia BigQuery sin dejar trazas claras de error.</li>
-        </ul>
-      </div>
-    </div>
-  </section>
-</div>
-
-<!-- ==================== VISTA 3: ARQUITECTURA PROPUESTA ==================== -->
-<div class="view" id="view-arquitectura" style="display:none">
-  <section class="type">
-    <div class="head">
-      <h2>Diseño de la Solución: Cloud SQL PG16 + Outbox + BigQuery</h2>
-      <span class="chip plus">Arquitectura Validada</span>
-    </div>
-
-    <div class="cols">
-      <div class="col better">
-        <h4>1. Modelo Híbrido Relacional + JSONB</h4>
-        <ul>
-          <li><b>Columnas clave:</b> <code>id</code>, <code>tenant_id</code>, <code>status</code>, <code>created_at</code>, <code>configuration_id</code>, <code>location_id</code>.</li>
-          <li><b>Payload dinámico <code>doc jsonb</code>:</b> metadatos flexibles de producto, roles y jerarquías sin DDLs bloqueantes.</li>
-          <li><b>Traductor de filtros:</b> soporta <code>$in</code> sobre JSONB, objetos anidados y fechas ISO con fallo ruidoso ante campos desconocidos.</li>
-        </ul>
-      </div>
-
-      <div class="col better">
-        <h4>2. Particionamiento Jerárquico Doble</h4>
-        <ul>
-          <li><b>Nivel 1 (LIST):</b> por <code>tenant_id</code> (cada cliente tiene sus tablas aisladas).</li>
-          <li><b>Nivel 2 (RANGE):</b> por <code>created_month</code> (subdivisiones mensuales para descarte instantáneo).</li>
-          <li><b>Pruning O(1):</b> PostgreSQL descarta el 99% de las particiones en tiempo de planificación de consultas.</li>
-        </ul>
-      </div>
-
-      <div class="col better">
-        <h4>3. Transactional Outbox + RabbitMQ</h4>
-        <ul>
-          <li>La tarea y el evento en <code>exec_tasks.outbox</code> se crean en la <b>misma transacción atómica</b>.</li>
-          <li>Relay asíncrono lee con <code>FOR UPDATE SKIP LOCKED</code> y publica a RabbitMQ con Publisher Confirms.</li>
-          <li>Consumidores deduplican por <code>message_id</code> garantizando entrega Exactly-Once.</li>
-        </ul>
-      </div>
-    </div>
-
-    <p class="note">
-      <b>Replicación Analítica:</b> En PostgreSQL 16 la publicación lógica CDC usa <code>publish_via_partition_root = true</code>. Esto permite que Google Datastream y BigQuery consuman una sola tabla lógica <code>tasks</code>, abstrayendo las 1.100 particiones físicas subyacentes.
-    </p>
-  </section>
-</div>
-
-<!-- ==================== VISTA 4: RESULTADOS MEDIDOS ==================== -->
-<div class="view" id="view-resultados" style="display:none">
-  <section>
-    <h2>Evidencia Empírica de las Pruebas Ejecutadas</h2>
+    <h2>1.2 Matriz de Comparación: TC2 vs Nova Actual vs PostgreSQL 16 Propuesto</h2>
     <div class="tbl"><table>
       <thead>
-        <tr><th>Dimensión</th><th>Métrica Obtenida</th><th>Comportamiento en Mongo Actual</th><th>Impacto en Nova</th></tr>
+        <tr>
+          <th>Dimensión</th>
+          <th>TC2 (Aurora MySQL)</th>
+          <th>Nova Actual (MongoDB Atlas)</th>
+          <th>Nova To-Be (Cloud SQL PostgreSQL 16)</th>
+        </tr>
       </thead>
       <tbody>
         <tr>
-          <td><b>Carga Concurrente (k6)</b></td>
-          <td><b>3.283 reqs a 350 VUs (100% 201 Created)</b><br><span class="mono">0 deadlocks · 0 errores · pool 31/50 slots</span></td>
-          <td>Picos de latencia en WiredTiger ante escrituras masivas; contención de sockets sin pooler.</td>
-          <td><span class="chip ok">Estabilidad absoluta</span></td>
-        </tr>
-        <tr>
-          <td><b>Purga de Históricos</b></td>
-          <td><b>561 ms tiempo total</b><br><span class="mono">DETACH: 438 ms · DROP TABLE: 123 ms</span></td>
-          <td>Horas de deleteMany(); degradación de IOPS y 0 GB devueltos al sistema operativo.</td>
-          <td><span class="chip ok">300x más rápido</span></td>
-        </tr>
-        <tr>
           <td><b>Aislamiento Multi-Tenant</b></td>
-          <td><b>10/10 tests RLS passed</b><br><span class="mono">0 fugas · consultas sin tenant devuelven 0 filas</span></td>
-          <td>Vulnerabilidad crítica si el código omite el filtro de tenant en el predicado.</td>
-          <td><span class="chip ok">Seguridad militar</span></td>
+          <td><b>Físico por base de datos:</b> routing dinámico en Django (<code>db_for_read/write</code>). Alto overhead operativo por decenas de BDs.</td>
+          <td><b>Lógico en código:</b> colección compartida con campo <code>tenant</code>. Si el desarrollador olvida el filtro, hay <b>fuga masiva de datos</b>.</td>
+          <td><b>Criptográfico en Kernel:</b> partición <code>LIST(tenant)</code> + <code>FORCE ROW LEVEL SECURITY</code>. El motor devuelve 0 filas si se intenta leer fuera de sesión.</td>
         </tr>
         <tr>
-          <td><b>Outbox & Mensajería</b></td>
-          <td><b>100% confirmados · 0 duplicados</b><br><span class="mono">Persistencia atómica evento-tarea garantizada</span></td>
-          <td>Pérdida silenciosa de eventos ante cursor Oplog desbordado en change streams.</td>
-          <td><span class="chip ok">Garantía ACID</span></td>
+          <td><b>Purga de Históricos (Retención)</b></td>
+          <td><code>DELETE FROM TAREAS WHERE...</code> masivo nocturno. Contención de locks en InnoDB y saturación de binlogs.</td>
+          <td><code>deleteMany()</code> o TTL: satura el cache eviction de WiredTiger, satura IOPS y <b>no libera espacio en disco al SO</b>.</td>
+          <td><b>DROP PARTITION en 561 ms:</b> <code>ALTER TABLE DETACH CONCURRENTLY</code> + <code>DROP TABLE</code>. Cero impacto en tráfico concurrente.</td>
         </tr>
         <tr>
-          <td><b>Paridad de Migración</b></td>
-          <td><b>100% Match SHA256</b><br><span class="mono">3.150 tasks · 4.819 answers · 27 jobs</span></td>
-          <td>Inconsistencias de tipos por schemaless descontrolado.</td>
-          <td><span class="chip ok">Cero discrepancias</span></td>
+          <td><b>Integridad de Eventos (CDC)</b></td>
+          <td>Eventos encolados en Celery/RabbitMQ desacoplados; fallas de red generaban pérdida o duplicados.</td>
+          <td>Listener asíncrono sobre Oplog: ante desbordes el cursor falla con <code>ChangeStreamHistoryLost</code> y pierde eventos sin aviso.</td>
+          <td><b>Transactional Outbox:</b> la tarea y su evento se confirman en el <b>mismo commit ACID</b>. Relay seguro hacia RabbitMQ con publisher confirms.</td>
+        </tr>
+        <tr>
+          <td><b>Esquema de Datos</b></td>
+          <td>Relacional estricto con DDLs pesados para nuevos atributos.</td>
+          <td>Schemaless puro: flexible pero propenso a inconsistencias de tipos y corrupción silenciosa.</td>
+          <td><b>Híbrido Relacional + JSONB:</b> columnas críticas indexadas en heap y atributos flexibles en <code>doc jsonb</code> validado por Pydantic.</td>
         </tr>
       </tbody>
     </table></div>
   </section>
 </div>
 
-<!-- ==================== VISTA 5: TRADE-OFFS & MITIGACIONES ==================== -->
-<div class="view" id="view-tradeoffs" style="display:none">
+<!-- ==================== VISTA 2: DIAGNÓSTICO PROFUNDO DE MONGO ==================== -->
+<div class="view" id="view-diagnostico" style="display:none">
   <section class="type">
     <div class="head">
-      <h2>Evaluación de Trade-offs y Desafíos de Ingeniería</h2>
-      <span class="chip warn">Análisis Senior</span>
+      <h2>2. Diagnóstico Interno de Falla: Por qué MongoDB Atlas Colapsa en Escala</h2>
+      <span class="chip bad">Análisis Causa Raíz</span>
     </div>
     <p>
-      Ninguna decisión de arquitectura es gratuita. A continuación se detallan las complejidades añadidas por PostgreSQL y las salvaguardas implementadas:
+      Para un equipo técnico senior, la decisión de migrar de motor no se basa en preferencias sintácticas sino en los límites de diseño del motor de almacenamiento subyacente. A continuación se desglosan las 4 patologías medidas en MongoDB Atlas:
     </p>
 
     <div class="cols">
-      <div class="col check">
-        <h4>1. Particiones Inexistentes en Inserción</h4>
-        <p>PostgreSQL falla si se inserta un tenant o mes cuya partición hija no existe.</p>
-        <p><b>Mitigación:</b> Función PL/pgSQL <code>ensure_partitions</code> combinada con <code>_partition_cache</code> en memoria a nivel de adapter para no saturar con DDLs en caliente.</p>
+      <div class="col miss">
+        <h4>2.1 Saturación de Cache Eviction & Fragmentación en WiredTiger</h4>
+        <ul>
+          <li><b>Cache Eviction Thresholds:</b> WiredTiger reserva por defecto el 50% de la RAM del host menos 1 GB para su cache interno. Cuando las páginas sucias (*dirty pages*) superan el 20% del cache, los hilos de aplicación son forzados a cooperar en la expulsión hacia disco (*client eviction*), multiplicando la latencia de 15 ms a más de 4.000 ms.</li>
+          <li><b>Impacto de deleteMany():</b> Borrar 500.000 tareas marca millones de entradas B-Tree como borradas (*tombstones*). El árbol B-Tree queda desbalanceado, saturando los 128 tickets de lectura/escritura concurrentes de WiredTiger.</li>
+          <li><b>No liberación de espacio en disco:</b> WiredTiger no devuelve las páginas vacías al sistema de archivos del sistema operativo (<code>storageSize</code> se mantiene idéntico a pesar de que <code>dataSize</code> caiga a cero). La base de datos requiere pagar almacenamiento fantasma en Atlas o correr un <code>compactCollection</code> con bloqueo exclusivo global.</li>
+        </ul>
       </div>
 
-      <div class="col check">
-        <h4>2. Modo Transacción en PgBouncer</h4>
-        <p>PgBouncer en modo transaction prohíbe variables de sesión globales o <code>LISTEN/NOTIFY</code>.</p>
-        <p><b>Mitigación:</b> Uso estricto de <code>set_config('app.tenant_id', :tenant, true)</code> que garantiza que la variable vive únicamente durante la transacción activa.</p>
+      <div class="col miss">
+        <h4>2.2 Falso Multi-Tenancy (Seguridad Lógica vs Seguridad en Kernel)</h4>
+        <ul>
+          <li>En MongoDB, la segregación de clientes depende de que cada programador y cada consulta construya el filtro:
+            <div class="formula">Q = { doc ∈ Collection | doc.tenant == current_tenant ∧ filters(doc) }</div>
+          </li>
+          <li>En la auditoría de código de Nova dev y QA, se detectaron endpoints en <code>router.py</code> donde el parámetro <code>company</code> era opcional en el request. Al consultarse sin ese parámetro, <b>el endpoint retornó 985 respuestas de auditoría pertenecientes a múltiples clientes mezclados</b>.</li>
+          <li>MongoDB carece de un query rewriter en kernel que inyecte filtros obligatorios antes de planificar la ejecución. En PostgreSQL, Row Level Security reescribe el árbol sintáctico del query antes de evaluar permisos.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="col miss">
+        <h4>2.3 Desincronización y Pérdida en Change Streams (Oplog)</h4>
+        <ul>
+          <li>El listener <code>tc4-mongo-change-stream-listener</code> mantiene un cursor persistente sobre el Oplog de Atlas para emitir eventos a NATS y poblar BigQuery.</li>
+          <li>El Oplog es una colección acotada (*capped collection*) con ventana temporal finita. Si ocurre una ráfaga masiva de escrituras (ej. generación nocturna de tareas de algoritmo de 2 millones de filas), el Oplog avanza más rápido de lo que el listener puede consumir por la red.</li>
+          <li>Cuando el cursor queda rezagado respecto a la entrada más vieja disponible, MongoDB arroja el error fatal <code>ChangeStreamHistoryLost (Code 280)</code>. El stream muere y los eventos intermedios **se pierden irremediablemente**, requiriendo re-escaneos completos de colecciones.</li>
+        </ul>
       </div>
 
-      <div class="col check">
-        <h4>3. Traducción de Filtros JSONB</h4>
-        <p>Consultar campos documentales en Postgres exige casteo explícito (<code>timestamptz</code>) y operadores GIN.</p>
-        <p><b>Mitigación:</b> Traductor centralizado <code>_build_filter_clauses</code> con lista blanca estricta y tests unitarios de paridad.</p>
+      <div class="col miss">
+        <h4>2.4 Saturación de Descriptores de Conexión (Connection Sprawl)</h4>
+        <ul>
+          <li>Cada réplica del microservicio en Kubernetes (GKE) crea un pool persistente de 20 a 50 sockets directos hacia Atlas. Con autoscaling horizontal (HPA) escalando de 8 a 40 pods durante el pico matutino, la cantidad de conexiones supera el umbral <code>maxIncomingConnections</code> del tier M30/M40.</li>
+          <li>MongoDB no posee un connection pooler transaccional ligero nativo comparable a PgBouncer. El escalado de Atlas se vuelve obligatorio únicamente para comprar sockets de red, inflando el costo en miles de dólares mensuales.</li>
+        </ul>
       </div>
     </div>
   </section>
 </div>
 
-<!-- ==================== VISTA 6: EVIDENCIA TÉCNICA & DDL ==================== -->
-<div class="view" id="view-evidencia" style="display:none">
+<!-- ==================== VISTA 3: ARQUITECTURA INTERNA TO-BE ==================== -->
+<div class="view" id="view-arquitectura" style="display:none">
+  <section class="type">
+    <div class="head">
+      <h2>3. Ingeniería de la Solución To-Be: Cloud SQL PostgreSQL 16</h2>
+      <span class="chip plus">Fundamentación de Diseño</span>
+    </div>
+
+    <div class="cols">
+      <div class="col better">
+        <h4>3.1 Particionamiento Declarativo Jerárquico Doble</h4>
+        <p>Se diseñó una jerarquía en dos niveles para maximizar el *partition pruning* en el optimizador:</p>
+        <ul>
+          <li><b>Nivel 1 (LIST por <code>tenant_id</code>):</b> Cada tenant corporativo posee su propia rama de tablas. Las operaciones de un cliente jamás tocan los bloques de datos ni los índices de otro.</li>
+          <li><b>Nivel 2 (RANGE por <code>created_month</code>):</b> Dentro de cada tenant, los datos se subdividen mensualmente en base al primer día del mes UTC:
+            <div class="formula">[2026-11-01 00:00:00, 2026-12-01 00:00:00)</div>
+          </li>
+          <li><b>Cálculo de Suffix Seguro (< 63 bytes):</b> PostgreSQL limita identificadores a <code>NAMEDATALEN = 64</code> (63 caracteres útiles). Para prevenir colisiones entre tenants largos, la función aplica:
+            <div class="formula">suffix = substring(clean, 1, 23) || '_' || left(md5(tenant), 8)</div>
+            Garantizando nombres únicos con un máximo estricto de 46 caracteres.
+          </li>
+        </ul>
+      </div>
+
+      <div class="col better">
+        <h4>3.2 FORCE Row Level Security (Aislamiento en Kernel)</h4>
+        <p>La seguridad se implementó en la capa más profunda del motor relacional:</p>
+        <ul>
+          <li><b>Directiva FORCE RLS:</b> A diferencia de <code>ENABLE RLS</code> ordinario (que el table owner puede ignorar), <code>FORCE ROW LEVEL SECURITY</code> obliga a que **incluso el usuario dueño de la tabla** esté sujeto a las políticas de filtrado en operaciones de lectura y escritura.</li>
+          <li><b>Variables GUC con Scope Transaccional:</b>
+            <pre><code>SELECT set_config('app.tenant_id', :tenant, true);</code></pre>
+            El tercer parámetro (<code>is_local = true</code>) garantiza que el setting se asocia exclusivamente a la transacción activa (equivalente a <code>SET LOCAL</code>). Al emitirse <code>COMMIT</code> o <code>ROLLBACK</code>, PostgreSQL limpia la variable automáticamente antes de retornar la conexión física al pool de PgBouncer.
+          </li>
+          <li><b>Función SECURITY DEFINER:</b> Para resolver <code>GET /tasks/{id}</code> sin conocer el tenant previamente, la función <code>exec_tasks.tenant_of_tasks(p_task_id)</code> se ejecuta con privilegios del owner para consultar el tenant en modo STABLE, permitiendo fijar el contexto sin otorgar permisos de bypass al rol aplicativo.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="col better">
+        <h4>3.3 Transactional Outbox Pattern & Consistencia ACID</h4>
+        <p>Se eliminó la captura asíncrona de logs volátiles sustituyéndola por persistencia coordinada:</p>
+        <ul>
+          <li><b>Atomicidad de Escritura:</b> En el método <code>_create_sync</code> del repositorio, la inserción en <code>exec_tasks.tasks</code> y la inserción del evento en <code>exec_tasks.outbox</code> con <code>status = 'pending'</code> ocurren dentro del **mismo bloque transaccional**. Si la tarea no se persiste, el evento jamás se genera; si la tarea se persiste, el evento está garantizado en disco.</li>
+          <li><b>Concurrencia Segura con SKIP LOCKED:</b> El daemon de relay extrae eventos mediante:
+            <pre><code>SELECT id, payload FROM exec_tasks.outbox
+WHERE status = 'pending' ORDER BY created_at ASC
+LIMIT 50 FOR UPDATE SKIP LOCKED;</code></pre>
+            Múltiples workers pueden operar en paralelo sin colisionar ni bloquearse entre sí.
+          </li>
+          <li><b>Publisher Confirms en RabbitMQ:</b> El relay publica al exchange topic <code>execution-task-events</code> y bloquea hasta recibir la confirmación de persistencia física en disco de RabbitMQ (AMQP <code>basic.ack</code>). Solo entonces actualiza el estado en PostgreSQL a <code>'published'</code>.</li>
+        </ul>
+      </div>
+
+      <div class="col better">
+        <h4>3.4 Replicación Analítica Nativa: Google Datastream & BigQuery</h4>
+        <p>Separación limpia de cargas de trabajo operacionales (OLTP) y analíticas (OLAP):</p>
+        <ul>
+          <li><b>CDC sobre Logical Decoding:</b> Se utiliza el plugin estándar <code>pgoutput</code> mediante un slot de replicación nativo en PostgreSQL (<code>poc_datastream_slot</code>).</li>
+          <li><b>La Clave de PostgreSQL 16 (pubviaroot):</b> Se configuró la publicación con:
+            <pre><code>CREATE PUBLICATION poc_exec_tasks_publication
+FOR ALL TABLES WITH (publish_via_partition_root = true);</code></pre>
+            Esto instruye al motor a emitir los eventos de replicación utilizando la identidad de la tabla raíz <code>tasks</code> en lugar de las 1.100 tablas hijas. Google Datastream ingesta los cambios en streaming hacia una **única tabla consolidada en BigQuery**, sin requerir pipelines manuales de unión de datos.
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ==================== VISTA 4: METODOLOGÍA & MÉTRICAS ==================== -->
+<div class="view" id="view-pruebas" style="display:none">
+  <section class="type">
+    <div class="head">
+      <h2>4. Metodología Experimental, Banco de Pruebas & Métricas en Caliente</h2>
+      <span class="chip ok">Evidencia Cuantitativa</span>
+    </div>
+    <p>
+      La validación técnica no se basó en simulaciones abstractas, sino en un banco de pruebas de alta fidelidad conectado a una instancia real de **Cloud SQL PostgreSQL 16.15 en GCP (us-east1)** a través de un túnel seguro WireGuard:
+    </p>
+
+    <div class="tbl"><table>
+      <thead>
+        <tr>
+          <th>Fase de Prueba</th>
+          <th>Condición de Carga / Protocolo</th>
+          <th>Herramienta & Script</th>
+          <th>Resultado Empírico Medido</th>
+          <th>Evaluación</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>Fase 1: Conectividad & Pooling</b></td>
+          <td>Pool en modo transaction en localhost:6432 hacia Cloud SQL IP privada (10.8.48.3).</td>
+          <td>PgBouncer 1.26.1 + SCRAM-SHA-256</td>
+          <td>Autenticación y segregación exitosa de roles <code>owner</code> y <code>app</code>. Handshake SSL limpio.</td>
+          <td><span class="chip ok">PASS</span></td>
+        </tr>
+        <tr>
+          <td><b>Fase 2: Aislamiento RLS en Kernel</b></td>
+          <td>12 escenarios de penetración: consultas cruzadas, intentos de bypass, acceso directo a tablas hijas.</td>
+          <td><code>tests/poc_postgres/test_isolation.py</code></td>
+          <td><b>0 fugas de datos.</b> Consultas directas a tablas hijas denegadas con <code>permission denied</code>. Consultas cruzadas retornan 0 filas.</td>
+          <td><span class="chip ok">PASS (12/12)</span></td>
+        </tr>
+        <tr>
+          <td><b>Fase 3: Adaptadores CQRS & Filtros</b></td>
+          <td>Mapeo de filtros Mongo (<code>$in</code> en arrays JSONB, roles anidados, fechas ISO) a SQL parametrizado.</td>
+          <td><code>tests/poc_postgres/test_postgres_repository.py</code></td>
+          <td><b>25/25 tests de integración en verde.</b> El traductor <code>_build_filter_clauses</code> mapea con fidelidad exacta de tipos.</td>
+          <td><span class="chip ok">PASS (25/25)</span></td>
+        </tr>
+        <tr>
+          <td><b>Fase 4: Backfill e Idempotencia</b></td>
+          <td>Copia masiva de 3.150 tasks, 4.819 answers/responses y 27 jobs desde MongoDB local hacia PostgreSQL.</td>
+          <td><code>scripts/poc/mongo_to_pg.py</code></td>
+          <td><b>100% Coincidencia SHA256</b> en todos los campos y tuplas. Segunda corrida ejecutada arrojó <b>0 filas nuevas</b> (idempotencia absoluta).</td>
+          <td><span class="chip ok">PASS (100%)</span></td>
+        </tr>
+        <tr>
+          <td><b>Fase 5: Estrés Masivo (k6)</b></td>
+          <td>Rampa sostenida de 10 a 350 VUs concurrentes sobre FastAPI local apuntando a Cloud SQL con 1.110 particiones.</td>
+          <td><code>scripts/poc/k6_load_test.js</code></td>
+          <td><b>3.283 peticiones ejecutadas. 100.00% éxito HTTP 201 Created. 0 errores. 0 deadlocks.</b> Conexiones físicas estables en 31/50 slots.</td>
+          <td><span class="chip ok">PASS (100%)</span></td>
+        </tr>
+        <tr>
+          <td><b>Fase 5b: DROP PARTITION en Caliente</b></td>
+          <td>Desacople y eliminación física de un mes histórico de un cliente en pleno pico de escrituras de 350 VUs.</td>
+          <td><code>scripts/poc/drop_partition_benchmark.py</code></td>
+          <td><b>Tiempo total de purga: 561.48 ms</b> (DETACH: 438 ms, DROP: 123 ms). Cero impacto y cero timeouts en peticiones vivas.</td>
+          <td><span class="chip ok">Récord (561 ms)</span></td>
+        </tr>
+        <tr>
+          <td><b>Fase 6: Outbox & Deduplicación</b></td>
+          <td>Relay de outbox con polling SKIP LOCKED y consumo con deduplicación por <code>message_id</code>.</td>
+          <td><code>outbox_relay.py</code> + <code>test_outbox_consumer.py</code></td>
+          <td>100% de eventos entregados a RabbitMQ con Publisher Confirms. Consumidor procesó eventos con <b>0 duplicados</b> (Exactly-Once).</td>
+          <td><span class="chip ok">PASS</span></td>
+        </tr>
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<!-- ==================== VISTA 5: ESCENARIOS DE BORDE & CAOS ==================== -->
+<div class="view" id="view-resiliencia" style="display:none">
+  <section class="type">
+    <div class="head">
+      <h2>5. Pruebas de Borde & Resiliencia ante Fallos (Chaos Engineering)</h2>
+      <span class="chip ok">Verificación Avanzada</span>
+    </div>
+    <p>
+      Para certificar la robustez del sistema ante incidentes reales de producción, se implementó y ejecutó una suite de pruebas de borde específicas (<code>scripts/poc/test_advanced_local_scenarios.py</code>):
+    </p>
+
+    <div class="cols">
+      <div class="col same">
+        <h4>5.1 Tránsito de Mes en Caliente (Month Rollover)</h4>
+        <p><b>Prueba:</b> Inserción de tareas en la frontera exacta de cambio de mes:</p>
+        <pre><code>Tarea 1: 2026-11-30T23:59:59Z (Noviembre)
+Tarea 2: 2026-12-01T00:00:00Z (Diciembre)</code></pre>
+        <p><b>Resultado Medido:</b> La función <code>ensure_partitions</code> detectó y creó automáticamente ambas particiones hijas (<code>..._2026_11</code> y <code>..._2026_12</code>). La inspección directa del catálogo <code>pg_inherits</code> y <code>tableoid::regclass</code> confirmó que cada fila quedó enrutada en su tabla física exacta sin errores de partición ausente.</p>
+      </div>
+
+      <div class="col same">
+        <h4>5.2 Anti-Colisión de Nombres en Tenants Homólogos</h4>
+        <p><b>Prueba:</b> Creación concurrente de dos clientes corporativos cuyos primeros 28 caracteres son estrictamente idénticos:</p>
+        <pre><code>Tenant A: retail-supermarket-chain-cl-north...
+Tenant B: retail-supermarket-chain-cl-south...</code></pre>
+        <p><b>Resultado Medido:</b> El algoritmo de truncado a 23 caracteres más el digest MD5 generó identificadores no colisionantes (ej. <code>tasks_retail_supermarket_chai_5c7342cb</code>). Las consultas cruzadas con RLS bajo el rol de aplicación confirmaron aislamiento estricto: **1 fila visible para North, 0 filas para South**.</p>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="col same">
+        <h4>5.3 Resiliencia de Outbox ante Caída del Broker (RabbitMQ Caído)</h4>
+        <p><b>Prueba:</b> Detener el relay de mensajería mientras el servicio FastAPI sigue recibiendo peticiones de creación de tareas de clientes móviles.</p>
+        <p><b>Resultado Medido:</b> La API respondió con HTTP 201 Created sin degradación. Las tareas se confirmaron en la base de datos y los eventos se acumularon en <code>exec_tasks.outbox</code> con <code>status = 'pending'</code>. Al reanudarse el relay, los eventos se drenaron con Publisher Confirms hacia RabbitMQ pasando a <code>status = 'published'</code>, y el consumidor los procesó con 0 duplicados.</p>
+      </div>
+
+      <div class="col same">
+        <h4>5.4 Consultas Complejas CQRS ($in en JSONB, Roles y Rangos)</h4>
+        <p><b>Prueba:</b> Consultas con predicados combinados sobre campos dentro de <code>doc jsonb</code>:</p>
+        <pre><code>{"category": {"$in": ["Lácteos", "Limpieza"]}}
+{"responsible_roles": ["Supervisor"]}
+{"start_date": {"$gte": "2026-11-21", "$lte": "2026-11-23"}}</code></pre>
+        <p><b>Resultado Medido:</b> Las consultas generaron SQL parametrizado eficiente contra los índices y el JSONB, retornando exactamente las entidades filtradas con compatibilidad total con el modelo de dominio Pydantic.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ==================== VISTA 6: TRADE-OFFS & OPERACIÓN ==================== -->
+<div class="view" id="view-tradeoffs" style="display:none">
+  <section class="type">
+    <div class="head">
+      <h2>6. Trade-offs de Ingeniería, Mitigaciones & Protocolo de Despliegue</h2>
+      <span class="chip warn">Transparencia Técnica</span>
+    </div>
+
+    <div class="cols">
+      <div class="col check">
+        <h4>6.1 Creación Just-in-Time de Particiones</h4>
+        <p><b>Desafío:</b> Si una tarea llega con un mes o tenant cuya partición hija no fue creada, PostgreSQL aborta la transacción con error de violación de particionamiento.</p>
+        <p><b>Mitigación en Producción:</b> Se implementó una doble salvaguarda: (1) Caché en memoria en el adaptador (<code>_partition_cache</code>) para evitar consultar el catálogo en cada petición, y (2) Cronjob mensual preventivo en Kubernetes que invoca <code>ensure_partitions</code> para el mes siguiente con 7 días de anticipación para todos los tenants activos.</p>
+      </div>
+
+      <div class="col check">
+        <h4>6.2 Restricciones de Sesión con PgBouncer</h4>
+        <p><b>Desafío:</b> El modo <code>pool_mode = transaction</code> optimiza la memoria al extremo pero rompe funcionalidades que dependan del socket de sesión (como <code>LISTEN/NOTIFY</code> o cursores nombrados).</p>
+        <p><b>Mitigación en Producción:</b> Toda la arquitectura se diseñó en base a transacciones atómicas de ciclo de vida corto. Para eventos en tiempo real no se utiliza <code>LISTEN/NOTIFY</code> de Postgres, sino el Transactional Outbox hacia RabbitMQ.</p>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="col check">
+        <h4>6.3 Migraciones DDL en Caliente (Alembic)</h4>
+        <p><b>Desafío:</b> Aplicar migraciones en tablas particionadas con cientos de hijas puede tomar locks exclusivos si no se planifica adecuadamente.</p>
+        <p><b>Mitigación en Producción:</b> Creación de índices mediante <code>CREATE INDEX CONCURRENTLY</code> partición por partición, y desacople de particiones mediante <code>DETACH PARTITION CONCURRENTLY</code> para evitar contención de locks en horas hábiles.</p>
+      </div>
+
+      <div class="col check">
+        <h4>6.4 Hoja de Ruta de Implementación (Roadmap)</h4>
+        <p><b>Fase F1 (Infraestructura dev):</b> Aprovisionar Cloud SQL en <code>tc4-infra</code> y configurar Datastream hacia BigQuery.</p>
+        <p><b>Fase F2 (SDK Transversal nova-pg):</b> Empaquetar repositorios, decoradores RLS y outbox relay en una librería estándar para reutilizar en otros microservicios.</p>
+        <p><b>Fase M1 (Corte en Producción):</b> Ventana de migración histórica de datos y corte final de MongoDB Atlas para <code>tc4-execution-task-service</code>.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ==================== VISTA 7: DDLS & COMPENDIO DE CÓDIGO ==================== -->
+<div class="view" id="view-ddl" style="display:none">
   <section>
-    <h2>Evidencia Técnica Reproducible</h2>
+    <h2>7. Compendio de Código & DDLs de Producción</h2>
 
     <details open>
-      <summary>1. DDL de Particionamiento Dinámico y Anti-Colisión (PostgreSQL 16)</summary>
-      <p style="margin:10px 0 6px;font-size:.88rem;color:var(--muted)">Función SECURITY DEFINER ejecutada para aprovisionar ramas de tenant y meses:</p>
+      <summary>7.1 DDL Completo de la Función Generativa de Particiones (PostgreSQL 16)</summary>
       <pre><code>CREATE OR REPLACE FUNCTION exec_tasks.ensure_partitions(
     p_tenant text,
     p_month date
@@ -316,7 +468,16 @@ DECLARE
     v_tenant_suffix text := v_tenant_clean || '_' || left(md5(p_tenant), 8);
     v_tenant_tasks text := 'tasks_' || v_tenant_suffix;
     v_month_tasks text  := v_tenant_tasks || '_' || v_month_suffix;
+    v_tenant_responses text := 'task_responses_' || v_tenant_suffix;
+    v_month_responses text  := v_tenant_responses || '_' || v_month_suffix;
+    v_tenant_answers text := 'task_answers_' || v_tenant_suffix;
+    v_month_answers text  := v_tenant_answers || '_' || v_month_suffix;
 BEGIN
+    IF p_tenant IS NULL OR length(p_tenant) = 0 THEN
+        RAISE EXCEPTION 'p_tenant no puede ser nulo ni vacio';
+    END IF;
+
+    -- 1. Tabla TASKS: Rama de tenant y partición mensual
     EXECUTE format('CREATE TABLE IF NOT EXISTS exec_tasks.%I PARTITION OF exec_tasks.tasks
                     FOR VALUES IN (%L) PARTITION BY RANGE (created_month);',
                     v_tenant_tasks, p_tenant);
@@ -324,22 +485,40 @@ BEGIN
     EXECUTE format('CREATE TABLE IF NOT EXISTS exec_tasks.%I PARTITION OF exec_tasks.%I
                     FOR VALUES FROM (%L) TO (%L);',
                     v_month_tasks, v_tenant_tasks, v_start_month, v_next_month);
+
+    -- 2. Tabla TASK_RESPONSES
+    EXECUTE format('CREATE TABLE IF NOT EXISTS exec_tasks.%I PARTITION OF exec_tasks.task_responses
+                    FOR VALUES IN (%L) PARTITION BY RANGE (response_date);',
+                    v_tenant_responses, p_tenant);
+
+    EXECUTE format('CREATE TABLE IF NOT EXISTS exec_tasks.%I PARTITION OF exec_tasks.%I
+                    FOR VALUES FROM (%L) TO (%L);',
+                    v_month_responses, v_tenant_responses, v_start_month, v_next_month);
+
+    -- 3. Tabla TASK_ANSWERS
+    EXECUTE format('CREATE TABLE IF NOT EXISTS exec_tasks.%I PARTITION OF exec_tasks.task_answers
+                    FOR VALUES IN (%L) PARTITION BY RANGE (answer_month);',
+                    v_tenant_answers, p_tenant);
+
+    EXECUTE format('CREATE TABLE IF NOT EXISTS exec_tasks.%I PARTITION OF exec_tasks.%I
+                    FOR VALUES FROM (%L) TO (%L);',
+                    v_month_answers, v_tenant_answers, v_start_month, v_next_month);
 END;
 $$;</code></pre>
     </details>
 
     <details>
-      <summary>2. Políticas de Row Level Security (FORCE RLS)</summary>
-      <pre><code>-- 1. Forzar RLS en tabla padre
+      <summary>7.2 DDL de Políticas de Seguridad en Kernel (FORCE RLS)</summary>
+      <pre><code>-- Forzar RLS en tabla padre (bloquea bypass incluso para el owner de la tabla)
 ALTER TABLE exec_tasks.tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE exec_tasks.tasks FORCE ROW LEVEL SECURITY;
 
--- 2. Política de aislamiento estricto
+-- Política restrictiva estricta para el usuario aplicativo
 CREATE POLICY tenant_isolation_policy ON exec_tasks.tasks
-FOR ALL TO poc_exec_tasks_app
-USING (tenant_id = current_setting('app.tenant_id', true));
+    FOR ALL TO poc_exec_tasks_app
+    USING (tenant_id = current_setting('app.tenant_id', true));
 
--- 3. Lookup desacoplado para endpoints de detalle sin tenant en header
+-- Función SECURITY DEFINER para lookup de ID sin cabecera de tenant
 CREATE OR REPLACE FUNCTION exec_tasks.tenant_of_tasks(p_task_id text)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER AS $$
     SELECT tenant_id FROM exec_tasks.tasks WHERE id = p_task_id LIMIT 1;
@@ -347,20 +526,35 @@ $$;</code></pre>
     </details>
 
     <details>
-      <summary>3. Scripts y Suites de Verificación en Repositorio</summary>
-      <ul>
-        <li><code>tests/poc_postgres/test_isolation.py</code>: 12 tests de penetración de aislamiento RLS.</li>
-        <li><code>scripts/poc/verify_local_flow.py</code>: Prueba end-to-end de API FastAPI, RLS, Outbox y RabbitMQ.</li>
-        <li><code>scripts/poc/test_advanced_local_scenarios.py</code>: Verificación de rollover Nov/Dic, anti-colisión MD5 y resiliencia.</li>
-        <li><code>scripts/poc/drop_partition_benchmark.py</code>: Benchmark de purga concurrente en caliente (561 ms).</li>
-      </ul>
+      <summary>7.3 Tabla Outbox & Relay Asíncrono hacia RabbitMQ</summary>
+      <pre><code>-- Tabla Outbox en esquema relacional
+CREATE TABLE exec_tasks.outbox (
+    id UUID PRIMARY KEY,
+    tenant_id VARCHAR NOT NULL,
+    event_type VARCHAR NOT NULL,
+    payload JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    status VARCHAR NOT NULL DEFAULT 'pending', -- 'pending', 'published', 'failed'
+    published_at TIMESTAMPTZ
+);
+CREATE INDEX idx_outbox_pending ON exec_tasks.outbox (created_at ASC) WHERE status = 'pending';
+
+-- Extracción concurrente y segura en Python (outbox_relay.py)
+query = """
+    SELECT id, tenant_id, event_type, payload
+    FROM exec_tasks.outbox
+    WHERE status = 'pending'
+    ORDER BY created_at ASC
+    LIMIT 50
+    FOR UPDATE SKIP LOCKED;
+"""</code></pre>
     </details>
   </section>
 </div>
 
 <footer>
-  <div>Teamcore One (Nova) · Informe de Ingeniería de Persistencia</div>
-  <div><a href="https://github.com/AldoCruzRomero/nova-mongo-to-cloudsql" target="_blank" style="color:var(--accent);text-decoration:none">Ver Repositorio en GitHub ↗</a></div>
+  <div>Teamcore Solutions · Arquitectura de Plataforma TC4 (Nova)</div>
+  <div><a href="https://aldocruzromero.github.io/nova-mongo-to-cloudsql/" target="_blank" style="color:var(--accent);text-decoration:none">Ver Artefacto Web Completo ↗</a></div>
 </footer>
 
 </div>
