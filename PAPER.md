@@ -266,6 +266,49 @@ La evidencia empírica recolectada a lo largo de las 7 fases de evaluación conf
 
 ---
 
+## 8. Plan de Implementación Paso a Paso: Reemplazo de Mongo por Cloud SQL + BigQuery
+
+Este protocolo de ingeniería detalla la ejecución metódica para realizar la migración en producción con **cero tiempo de inactividad (Zero-Downtime)** y reversibilidad garantizada:
+
+### Fase 0: Auditoría y Normalización de Dominio (Semanas 1-2)
+1. **Auditoría de Microservicios:** Mapeo de los ~14 repositorios en Nova que leen o escriben en MongoDB.
+2. **Normalización del Contrato de Tenancy:** Fijar formalmente `tenant_id` como campo canónico en Protobufs, payloads REST y entidades de dominio, erradicando alias ambiguos (`company`, `organization_id`).
+3. **Dimensionamiento y Capacidad:** Dimensionar la instancia Cloud SQL en GCP: Tier `db-custom-8-32768` (8 vCPU, 32 GiB RAM) con almacenamiento SSD persistente y autoscaling habilitado.
+
+### Fase 1: Infraestructura Base en `tc4-infra` (Semanas 3-4)
+1. **Cloud SQL PostgreSQL 16 vía Terraform:** Despliegue en alta disponibilidad (HA multi-zona) con IP privada mediante VPC Peering.
+2. **Flags de Base de Datos:** Configurar `wal_level = logical`, `max_connections = 500`, `shared_buffers = '8GB'`, `work_mem = '64MB'`.
+3. **PgBouncer en GKE:** Despliegue de StatefulSet/DaemonSet en modo transacción (`pool_mode = transaction`) con balanceador interno en puerto `6432`.
+4. **Google Datastream & BigQuery:** Aprovisionar slot de replicación lógica nativo (`pgoutput`) y publicación con `publish_via_partition_root = true` apuntando al dataset unificado `tc4-prd:nova_analytics`.
+5. **RabbitMQ Corporativo:** Creación del exchange topic durable `execution-task-events` y colas durables con dead-letter exchange (DLQ).
+
+### Fase 2: SDK Corporativo Común `nova-pg` (Semanas 5-6)
+1. **Librería Estándar (`nova-pg-py` y `nova-pg-go`):** Implementar módulo transversal que encapsula el pool de conexiones, contexto transaccional con inyección automática de `set_config('app.tenant_id', ..., is_local=true)`, y daemon de Outbox Relay con polling `SKIP LOCKED` y Publisher Confirms.
+2. **Traductor de Predicados:** Estandarizar capa de mapeo de filtros JSONB con validación estricta de esquemas Pydantic.
+
+### Fase 3: Adaptación del Microservicio Piloto (Semanas 7-8)
+1. **Integración Hexagonal:** Implementar `PostgresTaskRepository` en `tc4-execution-task-service`.
+2. **Feature Flags de Persistencia:** Control por variables de entorno (`REPOSITORY_TYPE = mongo | postgres | dual_write`).
+3. **CI/CD Testing Pipeline:** Incorporación obligatoria de la suite de penetración RLS y pruebas unitarias de regresión en GitHub Actions.
+
+### Fase 4: Migración de Datos y Corte Zero-Downtime (Semanas 9-10)
+1. **Etapa 4.1: Backfill Frío Inicial:** Ejecución nocturna de `mongo_to_pg.py` copiando datos históricos mediante `ON CONFLICT DO NOTHING` con `publish_pending = False`.
+2. **Etapa 4.2: Modo Shadow / Dual-Write:** Activación de `REPOSITORY_TYPE = dual_write` en producción. El microservicio escribe como primario en MongoDB y asíncronamente en PostgreSQL, validando rendimiento real bajo tráfico de promotores en sala sin riesgo.
+3. **Etapa 4.3: Conciliación Continua:** Auditoría automatizada con sumas de verificación SHA256 por tenant hasta verificar delta 0.
+4. **Etapa 4.4: Ventana de Corte (Cutover):**
+   * En horario de bajo tráfico (Domingo 02:00 AM):
+   * Conmutar bandera a `REPOSITORY_TYPE = postgres` en GKE.
+   * Activar el daemon de Outbox Relay hacia RabbitMQ.
+   * Fijar MongoDB Atlas en modo solo lectura (`readOnly`).
+   * Validar flujo continuo de CDC en Google Datastream hacia BigQuery.
+
+### Fase 5: Período de Observación y Decommissioning (Semanas 11-12)
+1. **Ventana de Gracia de 14 Días:** Monitoreo en Datadog de latencias p95 (< 200 ms), utilización de CPU (< 50%) y lag de BigQuery (< 60s).
+2. **Retiro de Componentes Obsoletos:** Eliminación de los pods de `tc4-mongo-change-stream-listener` y colectores intermedios.
+3. **Backup Frío y Destrucción:** Volcado final de archivo hacia Google Cloud Storage Coldline y destrucción definitiva del clúster de MongoDB Atlas, materializando la **reducción del 40% en costos de infraestructura cloud**.
+
+---
+
 ### Referencias y Bibliografía Técnica
 
 1. **PostgreSQL Global Development Group (2024).** *PostgreSQL 16 Documentation: Chapter 5.11 (Table Partitioning) & Chapter 41 (Row Security Policies).* https://www.postgresql.org/docs/16/
