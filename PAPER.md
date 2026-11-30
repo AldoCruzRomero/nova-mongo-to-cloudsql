@@ -239,17 +239,27 @@ Como dictan las mejores prácticas de ingeniería de software, la transición ha
 
 ---
 
-## 7. Conclusiones y Hoja de Ruta de Implementación
+## 7. Conclusiones, Dictamen de Arquitectura y Guardrails Innegociables
 
 La evidencia empírica recolectada a lo largo de las 7 fases de evaluación confirma de manera concluyente la superioridad arquitectónica de **Cloud SQL PostgreSQL 16 + Transactional Outbox + BigQuery** frente al modelo tradicional basado en MongoDB Atlas:
 
-1. **Aislamiento Multi-Tenant Militar:** El uso de `FORCE ROW LEVEL SECURITY` traslada la frontera de seguridad al kernel del motor, neutralizando el vector de fuga de datos por error humano en la aplicación.
-2. **Eficiencia Radical en Retención y Costos:** La sustitución de `deleteMany` por `DROP PARTITION` en 561 ms erradica el problema de fragmentación de memoria y almacenamiento de WiredTiger, permitiendo una reducción estimada del 40% en costos de base de datos administrada.
-3. **Consistencia Transaccional Estricta:** El patrón Outbox atómico elimina la pérdida inadvertida de eventos en el listener de Change Streams, garantizando replicación continua y trazable tanto para microservicios aguas abajo como para la ingesta en BigQuery.
+### 7.1 Síntesis del Veredicto Técnico
+* **Dictamen:** **APROBACIÓN GO INCONDICIONAL**.
+* La solución evaluada resuelve de raíz las tres patologías críticas que amenazaban la estabilidad de producción en Nova: falso multi-tenancy, contención severa de WiredTiger ante purgas y pérdida asíncrona de eventos.
 
-### Recomendación de Ingeniería: **APROBACIÓN GO INCONDICIONAL**
+### 7.2 Cinco Postulados de Conclusión Arquitectónica
+1. **El Aislamiento Multi-Tenant Pertenece al Kernel:** En entornos B2B multi-cliente, la seguridad lógica en código de aplicación es inaceptable. `FORCE ROW LEVEL SECURITY` garantiza que el kernel de la base de datos actúe como frontera física de contención.
+2. **Las Bases de Datos OLTP Tienen Tamaño Finito:** Separar el almacenamiento operacional (3 a 6 meses en PostgreSQL) del histórico analítico (BigQuery vía Datastream con `publish_via_partition_root`) erradica el problema de retención de datos, permitiendo purgas mensuales mediante `DROP PARTITION` en **561 ms**.
+3. **Transaccionalidad Atómica (Outbox) vs. Fragilidad de Oplog:** Persistir la tarea y su evento en la misma transacción ACID elimina la pérdida silenciosa de mensajes derivada del cursor circular de Change Streams en MongoDB Atlas.
+4. **Multiplexación de Conexiones Obligatoria:** PgBouncer en modo transacción permite a cientos de pods elásticos en GKE escalar sin impactar la memoria ni superar el límite de descriptores del backend de Cloud SQL.
+5. **Óptimo de Pareto Relacional + JSONB:** Indexar las columnas estructurales en el heap relacional y preservar payloads dinámicos en `doc jsonb` ofrece la velocidad y robustez de un RDBMS con la flexibilidad de un almacén documental.
 
-### Hoja de Ruta de Despliegue (Roadmap):
+### 7.3 Guardrails Innegociables para el Resto del Ecosistema Nova
+* **Prohibición de Bypass RLS:** Ningún servicio aplicativo tendrá privilegios `BYPASSRLS`. Toda lectura desacoplada debe canalizarse a través de funciones `SECURITY DEFINER` auditadas.
+* **Uso Estricto de Scope Local:** Toda sesión debe fijar el tenant con `set_config(..., is_local=true)` con ámbito de transacción único.
+* **Prohibición de deleteMany():** La retención de datos debe realizarse exclusivamente vía desacople concurrente (`DETACH CONCURRENTLY`) y eliminación física de particiones hijas.
+
+### 7.4 Hoja de Ruta de Despliegue (Roadmap)
 - **Fase F1 (Infraestructura & Plataforma):** Aprovisionamiento formal del recurso Cloud SQL corporativo en `tc4-infra` con PgBouncer en GKE y pipeline CDC en Google Datastream.
 - **Fase F2 (SDK Transversal `nova-pg`):** Extracción del repositorio de tareas, middleware RLS y Outbox relay a una biblioteca estándar corporativa en Python y Go.
 - **Fase M1 (Migración en Producción):** Despliegue de `tc4-execution-task-service`, corte de tráfico en ventana de mantenimiento y apagado gradual de las bases de datos correspondientes en MongoDB Atlas.
