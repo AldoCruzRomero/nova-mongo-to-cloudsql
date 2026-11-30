@@ -97,6 +97,7 @@ footer{border-top:1px solid var(--line);padding-top:24px;font-size:.85rem;color:
   <button class="tab" onclick="showTab('resiliencia')">5. Escenarios de Borde & Caos</button>
   <button class="tab" onclick="showTab('tradeoffs')">6. Trade-offs & Operación</button>
   <button class="tab" onclick="showTab('ddl')">7. DDLs & Compendio de Código</button>
+  <button class="tab" onclick="showTab('conclusion')">8. Conclusiones & Dictamen</button>
 </nav>
 
 <!-- ==================== VISTA 1: RESUMEN EJECUTIVO ==================== -->
@@ -549,6 +550,86 @@ query = """
     FOR UPDATE SKIP LOCKED;
 """</code></pre>
     </details>
+  </section>
+</div>
+
+<!-- ==================== VISTA 8: CONCLUSIONES & DICTAMEN ==================== -->
+<div class="view" id="view-conclusion" style="display:none">
+  <section class="verdict">
+    <h2>8.1 Dictamen Técnico Final: Veredicto GO Incondicional</h2>
+    <p>
+      La Prueba de Concepto (POC) desarrollada sobre <code>tc4-execution-task-service</code> ha demostrado de forma concluyente que la arquitectura <b>Cloud SQL PostgreSQL 16 con particionamiento LIST(tenant) + RANGE(mes), FORCE ROW LEVEL SECURITY y Transactional Outbox</b> es técnica y operativamente superior a la arquitectura vigente en MongoDB Atlas en todos los ejes críticos de evaluación: seguridad multi-tenant, rendimiento bajo concurrencia, predictibilidad de costos de infraestructura y consistencia transaccional de eventos.
+    </p>
+    <p>
+      El veredicto formal del equipo de arquitectura es de <b>APROBACIÓN GO INCONDICIONAL</b> para avanzar de inmediato a la Fase F1 (aprovisionamiento en <code>tc4-infra</code>) y Fase F2 (SDK transversal <code>nova-pg</code>).
+    </p>
+  </section>
+
+  <section class="type">
+    <div class="head">
+      <h2>8.2 Cinco Postulados de Ingeniería para la Persistencia en Nova</h2>
+      <span class="chip ok">Principios de Arquitectura</span>
+    </div>
+
+    <div class="cols">
+      <div class="col better">
+        <h4>1. El Aislamiento Multi-Tenant Pertenece al Kernel, no al Código</h4>
+        <p>
+          En sistemas SaaS B2B corporativos donde coexisten empresas competidoras, <b>la seguridad lógica en aplicación es una vulnerabilidad en espera de ocurrir</b>. El uso de <code>FORCE ROW LEVEL SECURITY</code> garantiza que el kernel de la base de datos sea la última línea de defensa infranqueable: aunque un desarrollador cometa un error en el código de un microservicio, la fuga de datos es físicamente imposible.
+        </p>
+      </div>
+
+      <div class="col better">
+        <h4>2. Las Bases Operacionales Deben Tener Tamaño Finito</h4>
+        <p>
+          Una base de datos OLTP jamás debe actuar como almacén histórico analítico. La combinación de <b>PostgreSQL para la ventana viva (3 a 6 meses) y BigQuery para el histórico multi-anual</b>, apalancada por <code>publish_via_partition_root = true</code> en Datastream, desacopla la contención de recursos y permite que purgar un mes de datos tarde <b>561 milisegundos</b> en lugar de horas de saturación en disco.
+        </p>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="col better">
+        <h4>3. La Transaccionalidad ACID Mata la Fragilidad de Change Streams</h4>
+        <p>
+          La sincronización de eventos entre microservicios no debe depender de la lectura reactiva y volátil de un buffer circular de Oplog. El patrón <b>Transactional Outbox atómico</b> garantiza que un evento exista si y solo si la entidad de negocio se persistió en la base de datos, eliminando la pérdida silenciosa de mensajes y los costosos scripts de reconciliación manual.
+        </p>
+      </div>
+
+      <div class="col better">
+        <h4>4. El Connection Pooling en Modo Transacción es Mandatorio</h4>
+        <p>
+          En Kubernetes con escalamiento elástico (HPA), abrir sockets persistentes directos a la base de datos satura la memoria del motor. <b>PgBouncer en modo transacción multiplexa cientos de conexiones de pods en un pool físico controlado de 50 slots</b>, manteniendo la base de datos fría y reduciendo drásticamente el costo del cómputo.
+        </p>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="col better">
+        <h4>5. El Paradigma Híbrido Relacional + JSONB es el Óptimo de Pareto</h4>
+        <p>
+          La migración no sacrificó la flexibilidad de atributos dinámicos que ofrecía MongoDB. Indexar las columnas relacionales clave en el heap relacional y preservar los payloads variables dentro de <code>doc jsonb</code> ofrece la velocidad de un RDBMS con la versatilidad de un almacén documental, validado estrictamente en la capa de aplicación mediante esquemas Pydantic.
+        </p>
+      </div>
+
+      <div class="col check">
+        <h4>Guardrails Innegociables para el Resto de Servicios de Nova</h4>
+        <ul>
+          <li><b>Prohibición de Bypass RLS:</b> Ningún servicio aplicativo tendrá privilegios <code>BYPASSRLS</code>. Toda lectura desacoplada debe canalizarse a través de funciones <code>SECURITY DEFINER</code> auditadas.</li>
+          <li><b>Uso Estricto de Scope Local:</b> Toda sesión debe fijar el tenant con <code>set_config(..., true)</code> con ámbito de transacción único.</li>
+          <li><b>Prohibición de deleteMany():</b> La retención de datos debe realizarse exclusivamente vía desacople concurrente y eliminación de particiones hijas.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="verdict" style="border-left: 4px solid var(--accent)">
+    <h3>Declaración Formal del Equipo de Arquitectura de Plataforma</h3>
+    <p style="font-size:.95rem; color:var(--muted)">
+      La solución evaluada en esta POC no es un parche transitorio; constituye el <b>nuevo estándar de persistencia corporativa para Teamcore One (Nova)</b>. Resuelve los dolores crónicos de infraestructura heredados de MongoDB Atlas, blinda la seguridad de la compañía y habilita el crecimiento de tráfico para los próximos 5 años con costos de operación estables y controlados.
+    </p>
+    <div class="meta" style="margin-top:10px">
+      <span><b>Recomendación al Comité de Tecnología:</b> Proceder con la aprobación presupuestaria y priorización en el Sprint de Plataforma Q1 2027.</span>
+    </div>
   </section>
 </div>
 
