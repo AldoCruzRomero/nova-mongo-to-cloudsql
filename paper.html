@@ -98,6 +98,7 @@ footer{border-top:1px solid var(--line);padding-top:24px;font-size:.85rem;color:
   <button class="tab" onclick="showTab('tradeoffs')">6. Trade-offs & Operación</button>
   <button class="tab" onclick="showTab('ddl')">7. DDLs & Compendio de Código</button>
   <button class="tab" onclick="showTab('conclusion')">8. Conclusiones & Dictamen</button>
+  <button class="tab" onclick="showTab('plan')">9. Plan de Trabajo Paso a Paso</button>
 </nav>
 
 <!-- ==================== VISTA 1: RESUMEN EJECUTIVO ==================== -->
@@ -629,6 +630,195 @@ query = """
     </p>
     <div class="meta" style="margin-top:10px">
       <span><b>Recomendación al Comité de Tecnología:</b> Proceder con la aprobación presupuestaria y priorización en el Sprint de Plataforma Q1 2027.</span>
+    </div>
+  </section>
+</div>
+
+<!-- ==================== VISTA 9: PLAN DE TRABAJO PASO A PASO ==================== -->
+<div class="view" id="view-plan" style="display:none">
+  <section class="verdict">
+    <h2>9. Plan de Implementación Paso a Paso: Reemplazo de Mongo por Cloud SQL + BigQuery</h2>
+    <p>
+      Este plan detalla la hoja de ruta de ingeniería para ejecutar la migración en los ambientes de <b>dev, qa y producción</b>, garantizando <b>cero tiempo de inactividad (Zero-Downtime)</b>, reversibilidad demostrada y total integridad de los datos operacionales y analíticos de Nova.
+    </p>
+    <div class="big">
+      <div class="stat"><b>6 Fases</b><span>Desde la infraestructura base hasta el apagado final de Mongo</span></div>
+      <div class="stat"><b>0 Downtime</b><span>Estrategia de corte mediante Dual-Write y Feature Flags</span></div>
+      <div class="stat"><b>14 Días</b><span>Período de gracia en modo solo lectura antes de destruir Atlas</span></div>
+      <div class="stat"><b>100% Reversible</b><span>Plan de contingencia y rollback documentado por etapa</span></div>
+    </div>
+  </section>
+
+  <!-- FASE 0 & 1 -->
+  <section class="type">
+    <div class="head">
+      <h2>Fase 0 y Fase 1: Alineación, Dimensionamiento & Aprovisionamiento de Infraestructura</h2>
+      <span class="chip plus">Semanas 1 a 4</span>
+    </div>
+
+    <div class="cols">
+      <div class="col better">
+        <h4>Paso 1: Auditoría de Microservicios & Normalización (Fase 0)</h4>
+        <ul>
+          <li><b>Inventario de dependencias:</b> Auditar los ~14 microservicios de Nova que consumen MongoDB Atlas (<code>tc4-execution-task-service</code>, <code>tc4-actions</code>, <code>tc4-strategy-service</code>, etc.).</li>
+          <li><b>Normalización de Tenancy:</b> Fijar <code>tenant_id</code> como el identificador canónico único de cliente en todos los contratos gRPC, eventos Protobuf y esquemas de base de datos (eliminando variantes como <code>company</code> o <code>organization_id</code>).</li>
+          <li><b>Dimensionamiento de Cloud SQL:</b> Sizing de la instancia corporativa en GCP: Tier <code>db-custom-8-32768</code> (8 vCPU, 32 GiB RAM en prod) con almacenamiento SSD persistente y autoscaling habilitado.</li>
+        </ul>
+      </div>
+
+      <div class="col better">
+        <h4>Paso 2: Aprovisionamiento en Terraform (`tc4-infra`) (Fase 1)</h4>
+        <ul>
+          <li><b>Módulo Cloud SQL en GCP:</b> Desplegar instancia en alta disponibilidad (HA multi-zona) con IP privada mediante VPC Peering en la red interna de Nova.</li>
+          <li><b>Flags de Motor PostgreSQL 16:</b>
+            <pre><code>wal_level = logical
+max_connections = 500
+shared_buffers = '8GB'
+work_mem = '64MB'
+idle_in_transaction_session_timeout = '30000'</code></pre>
+          </li>
+          <li><b>Despliegue de PgBouncer en GKE:</b> StatefulSet en el clúster de Kubernetes operando en modo transacción (<code>pool_mode = transaction</code>) con balanceador interno en <code>127.0.0.1:6432</code>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="col better">
+        <h4>Paso 3: Google Datastream & BigQuery (Fase 1)</h4>
+        <ul>
+          <li><b>Slot de Replicación Lógica:</b> Crear usuario <code>datastream_cdc</code> con permisos de <code>REPLICATION</code> y slot nativo <code>pgoutput</code>.</li>
+          <li><b>Publicación con pubviaroot:</b>
+            <pre><code>CREATE PUBLICATION nova_cdc_publication FOR ALL TABLES
+WITH (publish_via_partition_root = true);</code></pre>
+          </li>
+          <li><b>Pipeline Datastream:</b> Conectar Cloud SQL directamente al dataset unificado de BigQuery (<code>tc4-prd:nova_analytics</code>).</li>
+        </ul>
+      </div>
+
+      <div class="col better">
+        <h4>Paso 4: Broker de Mensajería RabbitMQ (Fase 1)</h4>
+        <ul>
+          <li>Crear exchange topic durable <code>execution-task-events</code> en el vhost corporativo de RabbitMQ.</li>
+          <li>Configurar colas durables con política de *dead-letter* (DLQ) para reintentos de eventos no confirmados.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- FASE 2 & 3 -->
+  <section class="type">
+    <div class="head">
+      <h2>Fase 2 y Fase 3: SDK Corporativo Común & Adaptación del Servicio Piloto</h2>
+      <span class="chip plus">Semanas 5 a 8</span>
+    </div>
+
+    <div class="cols">
+      <div class="col better">
+        <h4>Paso 5: SDK Transversal `nova-pg` (Fase 2)</h4>
+        <ul>
+          <li>Desarrollar y empaquetar la librería estándar <code>nova-pg-py</code> (para Python/FastAPI) y <code>nova-pg-go</code> (para microservicios en Go):</li>
+          <li><b>Gestión de Conexiones:</b> Pool de ciclo de vida corto optimizado para PgBouncer con validación <code>pre_ping = False</code>.</li>
+          <li><b>Decorador RLS Automático:</b> Inyección transparente de <code>set_config('app.tenant_id', tenant, true)</code> en cada transacción.</li>
+          <li><b>Motor de Outbox Relay:</b> Daemon reutilizable con polling <code>SKIP LOCKED</code> y Publisher Confirms hacia RabbitMQ.</li>
+          <li><b>Traductor de Predicados:</b> Capa de mapeo de queries que abstrae la sintaxis JSONB y asegura tipado estricto.</li>
+        </ul>
+      </div>
+
+      <div class="col better">
+        <h4>Paso 6: Adaptación de `tc4-execution-task-service` (Fase 3)</h4>
+        <ul>
+          <li>Integrar <code>PostgresTaskRepository</code> implementando el puerto de arquitectura hexagonal.</li>
+          <li>Configurar switch por variables de entorno:
+            <pre><code>REPOSITORY_TYPE = "postgres" # mongo | postgres | dual_write
+POSTGRES_DSN = "postgresql://user:pass@pgbouncer:6432/exec_tasks"
+EVENT_SENDER_TYPE = "outbox"  # outbox | nats | mock</code></pre>
+          </li>
+          <li>Incorporar suites automatizadas de tests de aislamiento RLS y pruebas unitarias de adaptadores en el pipeline de GitHub Actions.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- FASE 4: MIGRACIÓN DE DATOS & CORTE ZERO DOWNTIME -->
+  <section class="type">
+    <div class="head">
+      <h2>Fase 4: Estrategia de Migración de Datos y Corte Zero-Downtime (Cutover)</h2>
+      <span class="chip ok">Semanas 9 y 10</span>
+    </div>
+    <p>
+      El corte a producción se realiza sin detener el servicio ni desconectar la app móvil mediante una estrategia en cuatro etapas sucesivas:
+    </p>
+
+    <div class="cols">
+      <div class="col same">
+        <h4>Etapa 4.1: Backfill Frío Inicial (Bulk Copy)</h4>
+        <p><b>Acción:</b> Ejecución de <code>scripts/poc/mongo_to_pg.py</code> en horario nocturno.</p>
+        <ul>
+          <li>Copia por lotes de tareas históricas desde MongoDB hacia PostgreSQL.</li>
+          <li>Uso estricto de <code>ON CONFLICT DO NOTHING</code> para permitir múltiples ejecuciones sin duplicados.</li>
+          <li>Cero generación de eventos en Outbox durante el backfill (bandera <code>publish_pending = False</code>) para no saturar RabbitMQ con millones de eventos históricos.</li>
+        </ul>
+      </div>
+
+      <div class="col same">
+        <h4>Etapa 4.2: Modo Shadow / Dual-Write</h4>
+        <p><b>Acción:</b> Activar <code>REPOSITORY_TYPE = "dual_write"</code> en producción.</p>
+        <ul>
+          <li>El microservicio escribe como primario en MongoDB y asíncronamente en una cola de escritura hacia PostgreSQL.</li>
+          <li>Permite validar en condiciones reales de tráfico que PostgreSQL y PgBouncer soportan los picos matutinos sin degradación.</li>
+          <li>Los usuarios siguen leyendo de MongoDB; riesgo cero para el negocio.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="col same">
+        <h4>Etapa 4.3: Conciliación Continua por Hash SHA256</h4>
+        <p><b>Acción:</b> Auditoría automatizada de datos.</p>
+        <ul>
+          <li>Un script de reconciliación calcula sumas de verificación SHA256 por cliente entre ambas bases de datos.</li>
+          <li>Se ejecutan pasadas incrementales hasta certificar que la discrepancia (*delta*) es de **0 filas**.</li>
+        </ul>
+      </div>
+
+      <div class="col same">
+        <h4>Etapa 4.4: Ventana de Corte (Cutover Definitivo)</h4>
+        <p><b>Acción:</b> En ventana de bajo tráfico (Domingo 02:00 AM):</p>
+        <ol style="margin:0; padding-left:1.2rem; font-size:.9rem; color:var(--muted); display:grid; gap:4px">
+          <li>Actualizar ConfigMap en GKE: <code>REPOSITORY_TYPE = "postgres"</code>. PostgreSQL asume el 100% de lecturas y escrituras.</li>
+          <li>Iniciar el daemon de Outbox Relay hacia RabbitMQ.</li>
+          <li>Poner MongoDB Atlas en modo solo lectura (<code>readOnly</code>) para evitar escrituras desincronizadas.</li>
+          <li>Verificar en Datadog: latencia p95 < 200 ms, 0 deadlocks y streaming activo en Datastream hacia BigQuery.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- FASE 5: DECOMMISSIONING -->
+  <section class="type">
+    <div class="head">
+      <h2>Fase 5: Período de Observación, Retiro y Apagado Definitivo de MongoDB</h2>
+      <span class="chip warn">Semanas 11 y 12</span>
+    </div>
+
+    <div class="cols">
+      <div class="col check">
+        <h4>Paso 7: Ventana de Gracia de 14 Días (Observación)</h4>
+        <ul>
+          <li>MongoDB Atlas se mantiene encendido en modo solo lectura durante 14 días como salvaguarda extrema de contingencia.</li>
+          <li>Si ocurriera una anomalía imprevista no detectable en pruebas, el script de reversibilidad permite volcar los deltas nuevos de vuelta a Mongo.</li>
+          <li>Monitoreo continuo de KPIs en Datadog: conexiones PgBouncer, latencia de transacciones y lag de BigQuery (< 60s).</li>
+        </ul>
+      </div>
+
+      <div class="col check">
+        <h4>Paso 8: Decommissioning y Ahorro Financiero</h4>
+        <ul>
+          <li><b>Retiro de componentes obsoletos:</b> Eliminar del clúster el pod <code>tc4-mongo-change-stream-listener</code> y colectores intermedios que ya no son requeridos.</li>
+          <li><b>Backup Frío Definitivo:</b> Extracción de un volcado completo de MongoDB Atlas y archivado en un bucket de Google Cloud Storage (Coldline Storage, costo mínimo de retención legal).</li>
+          <li><b>Destrucción del Clúster de MongoDB Atlas:</b> Apagado y eliminación de las instancias en Atlas, materializando de forma inmediata la **reducción del 40% en costos de infraestructura**.</li>
+        </ul>
+      </div>
     </div>
   </section>
 </div>
